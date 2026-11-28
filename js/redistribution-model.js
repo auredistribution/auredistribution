@@ -145,6 +145,25 @@
       return changed;
     }
 
+    replaceDivisions(groupName, names, districts) {
+      const seen = new Set(districts.flat());
+      if (!names.length || names.length !== districts.length || new Set(names).size !== names.length ||
+          districts.some(codes => !codes.length) || districts.reduce((size, codes) => size + codes.length, 0) !== this.records.size ||
+          seen.size !== this.records.size || [...seen].some(code => !this.records.has(code))) {
+        throw new Error('A redraw must assign every SA1 to exactly one division.');
+      }
+      const reserved = new Set([...this.originalDivisions.values()].map(division => division.name));
+      if (names.some(name => !name || name !== name.trim() || reserved.has(name))) {
+        throw new Error('A redraw must use new division names.');
+      }
+      this.divisions = new Map();
+      this.groups = [{ name: groupName, divisions: [] }];
+      const ids = names.map(name => this.createDivision(groupName, name));
+      districts.forEach((codes, i) => codes.forEach(code => { this.records.get(code).division = ids[i]; }));
+      this.rebuildTotals();
+      return [...seen];
+    }
+
     resetAssignments() {
       this.divisions = new Map(this.originalDivisions);
       this.groups = this.originalGroups.map(g => ({ name: g.name, divisions: [...g.divisions] }));

@@ -103,6 +103,22 @@ test('invalid allocation batches are rejected before making any changes', () => 
   assert.throws(() => model.rename('A', 'B'));
 });
 
+test('redraw replaces all active divisions and can be reset to the original plan', () => {
+  const model = fixture();
+  assert.throws(() => model.replaceDivisions('Redrawn', ['Redraw 1'], [['1', '2', '2']]), /exactly one/);
+  assert.equal(model.stats('B').starting, 500);
+  model.replaceDivisions('Redrawn', ['Redraw 1'], [['1', '2', '3']]);
+  assert.equal(model.divisions.size, 1);
+  const id = model.groups[0].divisions[0];
+  assert.equal(model.stats(id).starting, 600);
+  assert.equal(model.stats('').count, 0);
+  assert.equal(model.movedTotal, 600);
+  model.resetAssignments();
+  assert.deepEqual([...model.divisions.keys()], ['A', 'B']);
+  assert.equal(model.stats('B').starting, 500);
+  assert.equal(model.movedTotal, 0);
+});
+
 test('delta totals match an independent full aggregation after mixed edits', () => {
   const model = fixture();
   const newId = model.createDivision('Group');

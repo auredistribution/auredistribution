@@ -109,6 +109,15 @@ body > div { height: 100%; display: flex; }
 .button-grey { --btn-bg: #e6ebf0; --btn-bg-hover: #d7dde3; --btn-border: #c9d1d8; --btn-color: #1f2d3d; }
 .button-red { --btn-bg: #d84343; --btn-bg-hover: #bb2e2e; --btn-border: #b52e2e; }
 .button-outline { --btn-bg: #fff; --btn-bg-hover: #f4f8fb; --btn-color: var(--accent); --btn-border: var(--panel-border); }
+
+.complete-redraw { margin-top: 12px; }
+.complete-redraw-dialog { box-sizing: border-box; width: min(440px, calc(100% - 32px)); padding: 20px; border: 1px solid var(--panel-border); border-radius: 12px; box-shadow: var(--shadow-md); }
+.complete-redraw-dialog::backdrop { background: rgba(0,0,0,.45); }
+.complete-redraw-dialog h2 { margin: 0 0 12px; }
+.complete-redraw-dialog p { line-height: 1.5; }
+.complete-redraw-dialog input { width: 5em; margin-left: 6px; }
+.complete-redraw-dialog footer { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; margin-top: 16px; }
+.complete-redraw [role="status"]:empty, .complete-redraw-dialog [role="status"]:empty { margin: 0; }
 .button-ghost { --btn-bg: #ffffff; --btn-bg-hover: #f2f5f8; --btn-color: var(--text-muted); --btn-border: #d5dde4; }
 .division-toolbar { gap: 4px; }
 .division-toolbar .button { font-size: 12px; padding: 5px 10px; font-weight: 500; justify-content: center; }

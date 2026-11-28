@@ -172,8 +172,11 @@ function initSharedApp() {
     return;
   }
 
-  window.STATE_STARTING_TOTAL = calculateLoadedStartingTotal(sa1s, data);
-  window.STATE_PROJECTED_TOTAL = calculateLoadedProjectedTotal(sa1s, data);
+  const uniqueSa1s = [...new Map(sa1s.map(feature => [String(feature.properties.SA1_CODE21), feature])).values()];
+  window.STATE_STARTING_TOTAL = calculateLoadedStartingTotal(uniqueSa1s, data);
+  window.STATE_PROJECTED_TOTAL = calculateLoadedProjectedTotal(uniqueSa1s, data);
+  const initialEntries = structuredClone(divisionsAndGroups);
+  let redrawGroupName;
 
   // Initialize context line when DOM and loaded SA1 data are ready
   populateContextLine();
@@ -344,9 +347,10 @@ function initSharedApp() {
       const sa1Name = layer.feature.properties["SA1_CODE21"]; const originalDivision = data[sa1Name].previousDivision; const currentDivision = data[sa1Name].currentDivision;
       if (selectedDivision == currentDivision) {
         if (selectedDivision != originalDivision) {
-          layer.feature.properties.division = originalDivision;
-          data[sa1Name].currentDivision = originalDivision;
-          layer.setStyle({ fillColor: getColor(originalDivision).color, fillOpacity: 0.5 });
+          const destination = divisionsAndGroups.some(entry => entry.type === 'division' && entry.name === originalDivision) ? originalDivision : null;
+          layer.feature.properties.division = destination;
+          data[sa1Name].currentDivision = destination;
+          layer.setStyle(destination ? { fillColor: getColor(destination).color, fillOpacity: 0.5 } : { fillColor: '#cccccc', fillOpacity: 0.3 });
         }
       } else {
         layer.feature.properties.division = selectedDivision;
@@ -556,8 +560,23 @@ function initSharedApp() {
   }
   window.deleteDivision = deleteDivision;
 
+  function restorePreRedrawDivisions() {
+    if (!divisionsAndGroups.some(entry => entry.type === 'group' && entry.name === redrawGroupName)) return;
+    const originalNames = new Set(initialEntries.filter(entry => entry.type === 'division').map(entry => entry.name));
+    const renamed = new Map(Object.entries(_originalDivisionNames)
+      .filter(([, original]) => originalNames.has(original)).map(([name, original]) => [original, name]));
+    divisionsAndGroups = window.divisionsAndGroups = structuredClone(initialEntries);
+    for (const entry of divisionsAndGroups) {
+      if (entry.type === 'group') entry.divisions = entry.divisions.map(name => renamed.get(name) || name);
+      else entry.name = renamed.get(entry.name) || entry.name;
+    }
+    selectedDivision = '';
+    _renamingDivision = null;
+  }
+
   // Internal helper that actually performs the reset logic.
   function _performDivisionReset(){
+    restorePreRedrawDivisions();
     features.getLayers().forEach(layer => {
       const code = layer.feature.properties["SA1_CODE21"];
       const original = data[code].previousDivision;
@@ -574,11 +593,14 @@ function initSharedApp() {
     });
     if(typeof window._clearUnsaved === 'function') window._clearUnsaved();
     renderDivisionList();
+    updateDivisionInfoPanel();
+    refreshSpotlight();
   }
   window._performDivisionReset = _performDivisionReset;
 
   // Internal helper that resets SA1s to the proposed (draft) divisions.
   function _performDivisionResetToProposed(){
+    restorePreRedrawDivisions();
     features.getLayers().forEach(layer => {
       const code = layer.feature.properties["SA1_CODE21"];
       const proposed = data[code].proposedDivision || data[code].previousDivision;
@@ -595,6 +617,8 @@ function initSharedApp() {
     });
     if(typeof window._clearUnsaved === 'function') window._clearUnsaved();
     renderDivisionList();
+    updateDivisionInfoPanel();
+    refreshSpotlight();
   }
   window._performDivisionResetToProposed = _performDivisionResetToProposed;
 
@@ -1256,6 +1280,42 @@ function initSharedApp() {
   }
   window.renderDivisionList = renderDivisionList;
   renderDivisionList();
+  import('./complete-redraw.mjs').then(({ mountCompleteRedraw, redrawUnits, redrawNames, redrawGroup, redrawColours }) => {
+    redrawGroupName = redrawGroup;
+    mountCompleteRedraw(document.getElementById('divisions'), () => NUM_DIVISIONS,
+      () => redrawUnits(sa1s, code => {
+        const row = data[code];
+        return row && { starting: Number(row.startingEnrolment), projected: Number(row.projectedEnrolment), area: Number(row.area) };
+      }), {
+        currentTolerance: ENROLMENT_THRESHOLD, projectedTolerance: PROJECTION_THRESHOLD,
+        largeArea: LARGE_DISTRICT_AREA_THRESHOLD, virtualRate: LARGE_DISTRICT_VIRTUAL_ELECTOR_RATE,
+        largeLowerTolerance: LARGE_DISTRICT_ENROLMENT_THRESHOLD_LOWER
+      }, districts => {
+        const reserved = new Set(initialEntries.map(entry => entry.name));
+        Object.values(data).forEach(row => reserved.add(row.previousDivision));
+        const names = redrawNames(districts.length, reserved);
+        const palette = redrawColours(names.length);
+        names.forEach((name, i) => { _customDivisionColors[name] = palette[i]; });
+        const assignments = new Map(districts.flatMap((codes, i) => codes.map(code => [code, names[i]])));
+        divisionsAndGroups = window.divisionsAndGroups = [
+          { type: 'group', name: redrawGroup, divisions: names },
+          ...names.map(name => ({ type: 'division', name }))
+        ];
+        selectedDivision = '';
+        _renamingDivision = null;
+        _collapsedGroups.delete(redrawGroup);
+        assignments.forEach((name, code) => { data[code].currentDivision = name; });
+        features.getLayers().forEach(layer => {
+          const name = assignments.get(String(layer.feature.properties.SA1_CODE21));
+          layer.feature.properties.division = name;
+          layer.setStyle({ fillColor: getColor(name).color, fillOpacity: 0.75 });
+        });
+        if (spotlightMode) window.toggleSpotlight();
+        window._markUnsaved();
+        renderDivisionList();
+        updateDivisionInfoPanel();
+      });
+  }).catch(error => console.error('Could not load Complete Redraw:', error));
   // Division info panel will be shown when a division is selected
 }
 

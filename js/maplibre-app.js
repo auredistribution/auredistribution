@@ -521,7 +521,9 @@
         if (original) {
           model.divisions.set(original.id, original); idsByName.set(name, original.id);
           const group = model.originalGroups.find(g => g.divisions.includes(original.id));
-          model.groups.find(g => g.name === group.name).divisions.push(original.id);
+          let activeGroup = model.groups.find(g => g.name === group.name);
+          if (!activeGroup) model.groups.push(activeGroup = { name: group.name, divisions: [] });
+          activeGroup.divisions.push(original.id);
         } else {
           const groupName = 'IMPORTED DIVISIONS';
           if (!model.groups.some(g => g.name === groupName)) model.groups.push({ name: groupName, divisions: [] });
@@ -540,6 +542,26 @@
       catch (error) { message(`Import failed: ${error.message}`); }
       event.target.value = '';
     });
+    import('./complete-redraw.mjs').then(({ mountCompleteRedraw, redrawUnits, redrawNames, redrawGroup, redrawColours }) => {
+      mountCompleteRedraw($('divisions'), () => model.divisions.size,
+        () => redrawUnits(sa1s, code => model.records.get(code)),
+        { currentTolerance: enrolmentThreshold, projectedTolerance: projectionThreshold }, districts => {
+          const reserved = new Set([...model.originalDivisions.values()].map(division => division.name));
+          const changed = model.replaceDivisions(redrawGroup, redrawNames(districts.length, reserved), districts);
+          selected = '';
+          spotlight = false;
+          const spotlightButton = document.querySelector('[data-action="spotlight"]');
+          spotlightButton.textContent = 'Spotlight';
+          spotlightButton.setAttribute('aria-pressed', 'false');
+          collapsed.delete(redrawGroup);
+          colors.clear();
+          for (const id of customColors.keys()) if (!model.originalDivisions.has(id)) customColors.delete(id);
+          const palette = redrawColours(model.divisions.size);
+          [...model.divisions.keys()].forEach((id, i) => customColors.set(id, palette[i]));
+          dirty = true;
+          buildDivisionList(); applyChanges(changed); updateSpotlight();
+        });
+    }).catch(error => console.error('Could not load Complete Redraw:', error));
     document.querySelectorAll('[data-action]').forEach(button => button.addEventListener('click', async () => {
       switch (button.dataset.action) {
         case 'stats':
